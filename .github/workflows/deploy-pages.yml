@@ -5,13 +5,11 @@ on:
     branches: [master]
   workflow_dispatch:
 
-# deploy-pages 需要这三项权限
 permissions:
   contents: read
   pages: write
   id-token: write
 
-# 同一个 Pages 部署串行执行，避免并发部署互相覆盖
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -23,14 +21,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Assemble site
         run: |
           mkdir -p dist
-          cp -r Class_oss/ dist/Class_oss/
-          cp -r Classification/ dist/Classification/
-          cp -r image/ dist/image/
+          rsync -a --exclude='*.md' Class_oss/ dist/Class_oss/
+          rsync -a --exclude='*.md' Classification/ dist/Classification/
+          rsync -a --exclude='*.md' image/ dist/image/
           cp *.json dist/
           touch dist/.nojekyll
+
+      - name: Generate SW manifest
+        run: node scripts/generate-hash.mjs --out dist
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
