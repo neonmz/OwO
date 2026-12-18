@@ -10,8 +10,10 @@
  * - 所有路径统一带 `/OwO/` 前缀（本仓库部署在主站的 `/OwO/` 下），
  *   相对主站根解析，与 SW 收到的请求 URL 对齐。
  * - `image/<category>/…`、`Class_oss/<category>/…`、`Classification/<category>/…`
- *   下的文件标记 `noprefetch,group=<category>`：install 阶段不预下载整套表情，
- *   前台请求到同分类任一资源后，SW 用后台额度补齐该组其余成员（group 语义）。
+ *   下的文件标记 `noprefetch,group=<category>`：install 阶段不预下载整套表情。
+ * - 每个分类的 JSON（`<category>/<file>.json`，即分类 manifest）额外标记
+ *   `grouptrigger`：只有请求分类 manifest 时才触发整组后台补齐，单张图片等
+ *   未带标志的成员不会触发整组预取（SW 的 grouptrigger 语义）。
  * - 根目录 `*.json`（owo.json 等主数据源）不加 pragma，保持正常预取。
  * - `.md` 文件不进清单（部署时已排除）；清单自身与点文件同样跳过。
  *
@@ -101,10 +103,15 @@ export async function generateHash(outDir = 'dist') {
       const hash = createHash('md5').update(buf).digest('hex').slice(0, 8);
       // <顶层>/<category>/… → 同分类一组；根目录文件（如 owo.json）无 pragma
       const segments = rel.split('/');
-      const pragma =
-        segments.length > 2
-          ? (grouped++, `,noprefetch,group=${segments[1].replace(/[,\s]+/g, '-')}`)
-          : '';
+      let pragma = '';
+      if (segments.length > 2) {
+        const group = segments[1].replace(/[,\s]+/g, '-');
+        // 分类 manifest 文件（<category>/<name>.json）作为整组预取的唯一触发入口
+        const isCategoryManifest =
+          segments.length === 3 && /\.json$/i.test(segments[2]);
+        grouped++;
+        pragma = `,noprefetch,group=${group}${isCategoryManifest ? ',grouptrigger' : ''}`;
+      }
       return `${URL_BASE}/${rel} ${hash}${pragma}`;
     }),
   );
