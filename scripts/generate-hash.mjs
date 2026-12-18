@@ -9,8 +9,10 @@
  * 设计要点：
  * - 所有路径统一带 `/OwO/` 前缀（本仓库部署在主站的 `/OwO/` 下），
  *   相对主站根解析，与 SW 收到的请求 URL 对齐。
- * - `image/<category>/…`、`Class_oss/<category>/…`、`Classification/<category>/…`
- *   下的文件标记 `noprefetch,group=<category>`：install 阶段不预下载整套表情。
+ * - `image/<category>/…`、`Classification/<category>/…` 下的文件标记
+ *   `noprefetch,group=<category>`：install 阶段不预下载整套表情。
+ * - `Class_oss/<category>/…` 下的文件只标 `noprefetch`，不参与 group 分组
+ *   （不带 group / grouptrigger）。
  * - 每个分类的 JSON（`<category>/<file>.json`，即分类 manifest）额外标记
  *   `grouptrigger`：只有请求分类 manifest 时才触发整组后台补齐，单张图片等
  *   未带标志的成员不会触发整组预取（SW 的 grouptrigger 语义）。
@@ -105,12 +107,17 @@ export async function generateHash(outDir = 'dist') {
       const segments = rel.split('/');
       let pragma = '';
       if (segments.length > 2) {
-        const group = segments[1].replace(/[,\s]+/g, '-');
-        // 分类 manifest 文件（<category>/<name>.json）作为整组预取的唯一触发入口
-        const isCategoryManifest =
-          segments.length === 3 && /\.json$/i.test(segments[2]);
-        grouped++;
-        pragma = `,noprefetch,group=${group}${isCategoryManifest ? ',grouptrigger' : ''}`;
+        if (segments[0] === 'Class_oss') {
+          // oss 镜像文件不参与 group 分组，只保持不预下载
+          pragma = ',noprefetch';
+        } else {
+          const group = segments[1].replace(/[,\s]+/g, '-');
+          // 分类 manifest 文件（<category>/<name>.json）作为整组预取的唯一触发入口
+          const isCategoryManifest =
+            segments.length === 3 && /\.json$/i.test(segments[2]);
+          grouped++;
+          pragma = `,noprefetch,group=${group}${isCategoryManifest ? ',grouptrigger' : ''}`;
+        }
       }
       return `${URL_BASE}/${rel} ${hash}${pragma}`;
     }),
